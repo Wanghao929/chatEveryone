@@ -1,0 +1,14 @@
+{
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Spring Boot-ChatApplication<chat-everyone>",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "mainClass": "com.chat.ChatApplication",
+      "projectName": "chat-everyone",
+      "args": "",
+      "envFile": "${workspaceFolder}/.env"
+    }
+  ]
+}
