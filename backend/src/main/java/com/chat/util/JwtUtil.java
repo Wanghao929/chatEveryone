@@ -48,6 +48,38 @@ public class JwtUtil {
         }
     }
 
+    /**
+     * 生成密码重置令牌（有效期5分钟）
+     */
+    public String generateResetToken(String username) {
+        return Jwts.builder()
+                .subject(username)
+                .claim("purpose", "PASSWORD_RESET")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 5 * 60 * 1000))
+                .signWith(secretKey)
+                .compact();
+    }
+
+    /**
+     * 验证密码重置令牌，返回用户名；无效返回 null
+     */
+    public String validateResetToken(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(secretKey)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            if (!"PASSWORD_RESET".equals(claims.get("purpose", String.class))) {
+                return null;
+            }
+            return claims.getSubject();
+        } catch (JwtException e) {
+            return null;
+        }
+    }
+
     private Claims parseClaims(String token) {
         return Jwts.parser()
                 .verifyWith(secretKey)

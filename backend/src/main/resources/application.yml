@@ -18,6 +18,12 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
 
+  mail:
+    host: localhost
+    port: 1025   # MailHog 默认 SMTP 端口
+    properties:
+      mail.smtp.auth: false
+
 server:
   port: 8080
 

@@ -1,6 +1,7 @@
 package com.chat.controller;
 
 import com.chat.dto.ApiResponse;
+import com.chat.dto.UpdateProfileRequest;
 import com.chat.entity.User;
 import com.chat.service.UserService;
 import com.chat.util.JwtUtil;
@@ -21,16 +22,30 @@ public class UserController {
     @GetMapping("/me")
     public ApiResponse<Map<String, Object>> getCurrentUser(@RequestHeader("Authorization") String auth) {
         String token = auth.substring(7);
-        String username = jwtUtil.getUsernameFromToken(token);
-        User user = userService.findByUsername(username).orElse(null);
-        if (user == null) return ApiResponse.error(404, "用户不存在");
+        Long userId = jwtUtil.getUserIdFromToken(token);
+        return ApiResponse.success(userService.getProfile(userId));
+    }
 
-        Map<String, Object> data = new HashMap<>();
-        data.put("id", user.getId());
-        data.put("username", user.getUsername());
-        data.put("nickname", user.getNickname());
-        data.put("avatar", user.getAvatar());
-        return ApiResponse.success(data);
+    @GetMapping("/profile")
+    public ApiResponse<Map<String, Object>> getProfile(@RequestHeader("Authorization") String auth) {
+        String token = auth.substring(7);
+        Long userId = jwtUtil.getUserIdFromToken(token);
+        return ApiResponse.success(userService.getProfile(userId));
+    }
+
+    @PutMapping("/profile")
+    public ApiResponse<Map<String, Object>> updateProfile(
+            @RequestHeader("Authorization") String auth,
+            @RequestBody UpdateProfileRequest request) {
+        try {
+            String token = auth.substring(7);
+            Long userId = jwtUtil.getUserIdFromToken(token);
+            Map<String, Object> result = userService.updateProfile(
+                    userId, request.getNickname(), request.getEmail());
+            return ApiResponse.success("个人信息更新成功", result);
+        } catch (RuntimeException e) {
+            return ApiResponse.error(400, e.getMessage());
+        }
     }
 
     @GetMapping("/search")

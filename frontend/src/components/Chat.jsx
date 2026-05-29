@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import {
   getFriends,
   getConversation,
@@ -14,6 +15,7 @@ import {
 
 export default function Chat() {
   const { user, logout, token } = useAuth();
+  const navigate = useNavigate();
   const [friends, setFriends] = useState([]);
   const [selectedFriend, setSelectedFriend] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -22,10 +24,18 @@ export default function Chat() {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [showSearch, setShowSearch] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false); // 对方正在输入
 
   const wsRef = useRef(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
+  const typingTimeoutRef = useRef(null); // 输入状态超时定时器
+  const selectedFriendRef = useRef(null);  // 解决 WS 闭包过期，始终指向当前选中的好友
+
+  // 同步 ref，确保 WebSocket onmessage 中始终能读到最新值
+  useEffect(() => {
+    selectedFriendRef.current = selectedFriend;
+  }, [selectedFriend]);
 
   // 滚动到底部
   const scrollToBottom = () => {
@@ -80,6 +90,11 @@ export default function Chat() {
               f.id === data.userId ? { ...f, online: data.status === 'online' } : f
             )
           );
+        } else if (data.type === 'typing') {
+          // 对方输入状态：只有聊天的对方发的才显示（用 ref 避免闭包过期）
+          if (data.fromUserId === selectedFriendRef.current?.id) {
+            setOtherTyping(data.isTyping);
+          }
         }
       } catch (e) {}
     };
@@ -100,7 +115,7 @@ export default function Chat() {
     };
   }, [token]);
 
-  // 选中好友时加载聊天记录
+  // 选中好友时加载聊天记录 + 重置输入状态
   useEffect(() => {
     if (selectedFriend) {
       getConversation(selectedFriend.id, 0, 100)
@@ -111,6 +126,7 @@ export default function Chat() {
         .catch(console.error);
       markAsRead(selectedFriend.id).catch(() => {});
       loadFriends();
+      setOtherTyping(false); // 切换好友时重置输入状态
     }
   }, [selectedFriend]);
 
@@ -121,10 +137,24 @@ export default function Chat() {
     }
   }, [messages.length]);
 
+  // ===== 输入状态通知 =====
+  const sendTypingStatus = (isTyping) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || !selectedFriend) return;
+    wsRef.current.send(JSON.stringify({
+      type: 'typing',
+      toUserId: selectedFriend.id,
+      isTyping,
+    }));
+  };
+
   // 发送消息
   const handleSend = () => {
     const content = inputMsg.trim();
     if (!content || !selectedFriend || !wsRef.current) return;
+
+    // 发送前先停止输入状态提示
+    clearTimeout(typingTimeoutRef.current);
+    sendTypingStatus(false);
 
     const msgData = {
       type: 'message',
@@ -227,12 +257,13 @@ export default function Chat() {
           </button>
         </div>
 
-        <div className="user-info">
+        <div className="user-info" onClick={() => navigate('/profile')} title="编辑个人信息">
           <div className="avatar">{getInitial(user?.nickname)}</div>
           <div>
             <div className="name">{user?.nickname || user?.username}</div>
             <div className="username">@{user?.username}</div>
           </div>
+          <span className="profile-arrow">›</span>
         </div>
 
         <div className="search-bar">
@@ -311,7 +342,7 @@ export default function Chat() {
           </div>
         )}
 
-        {/* 好友列表 */}
+        {/* 好友列表（按最近聊天排序，含最后消息预览） */}
         <div className="friend-list">
           {friends.map((friend) => (
             <div
@@ -324,9 +355,15 @@ export default function Chat() {
                 {friend.online && <div className="online-dot" />}
               </div>
               <div className="info">
-                <div className="name-text">{friend.nickname}</div>
+                <div className="name-row">
+                  <span className="name-text">{friend.nickname}</span>
+                  <div className="msg-meta">
+                    {friend.unread > 0 && <span className="unread-badge">{friend.unread > 99 ? '99+' : friend.unread}</span>}
+                    <span className="msg-time">{friend.lastMsgTime ? formatTime(friend.lastMsgTime) : ''}</span>
+                  </div>
+                </div>
                 <div className="last-msg">
-                  {friend.online ? '在线' : '离线'}
+                  {friend.lastMsg || (friend.online ? '在线' : '离线')}
                 </div>
               </div>
               <div className="friend-actions">
@@ -359,7 +396,7 @@ export default function Chat() {
               <div>
                 <div className="name-text">{selectedFriend.nickname}</div>
                 <div className="online-text">
-                  {selectedFriend.online ? '在线' : '离线'}
+                  {otherTyping ? '正在输入...' : selectedFriend.online ? '在线' : '离线'}
                 </div>
               </div>
             </div>
@@ -381,7 +418,13 @@ export default function Chat() {
               <textarea
                 ref={textareaRef}
                 value={inputMsg}
-                onChange={(e) => setInputMsg(e.target.value)}
+                onChange={(e) => {
+                  setInputMsg(e.target.value);
+                  // 输入状态：通知对方正在输入，2 秒无操作后自动停止
+                  sendTypingStatus(true);
+                  clearTimeout(typingTimeoutRef.current);
+                  typingTimeoutRef.current = setTimeout(() => sendTypingStatus(false), 2000);
+                }}
                 onKeyDown={handleKeyDown}
                 placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
                 rows={1}

@@ -28,9 +28,13 @@ api.interceptors.response.use(
 // Auth
 export const login = (data) => api.post('/auth/login', data);
 export const register = (data) => api.post('/auth/register', data);
+export const forgotPassword = (email) => api.post('/auth/forgot-password', { email });
+export const resetPassword = (data) => api.post('/auth/reset-password', data);
 
 // User
 export const getCurrentUser = () => api.get('/users/me');
+export const getProfile = () => api.get('/users/profile');
+export const updateProfile = (data) => api.put('/users/profile', data);
 export const searchUsers = (keyword) => api.get('/users/search', { params: { keyword } });
 
 // Friends
